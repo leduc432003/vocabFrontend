@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { vocabularyApi, collectionApi } from '../services/api';
 import type { Vocabulary, Collection } from '../services/api';
 import { FiPlus, FiEdit2, FiTrash2, FiSave, FiX, FiSearch, FiFolderPlus, FiEye } from 'react-icons/fi';
-import { FaVolumeUp, FaGlobe, FaLock } from 'react-icons/fa';
+import { FaVolumeUp, FaGlobe, FaLock, FaGraduationCap } from 'react-icons/fa';
+import LearningMode from './LearningMode';
 
 interface VocabManagementProps {
     onVocabChange?: () => void;
@@ -23,6 +24,15 @@ export default function VocabManagement({ onVocabChange }: VocabManagementProps)
     const [selectedCollection, setSelectedCollection] = useState<Collection | null>(null);
     const [collectionVocabs, setCollectionVocabs] = useState<Vocabulary[]>([]);
     const [isCollectionViewModalOpen, setIsCollectionViewModalOpen] = useState(false);
+
+    // Bulk Add State
+    const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+    const [bulkText, setBulkText] = useState('');
+    const [bulkCollectionId, setBulkCollectionId] = useState<number | ''>('');
+
+    // Learning mode state
+    const [isLearningMode, setIsLearningMode] = useState(false);
+    const [learningCollection, setLearningCollection] = useState<Collection | null>(null);
 
     // Form state for vocabularies
     const [formData, setFormData] = useState<Vocabulary>({
@@ -197,6 +207,77 @@ export default function VocabManagement({ onVocabChange }: VocabManagementProps)
         }
     };
 
+    // ---------------------------------------------------------------------
+    // Bulk Add Logic
+    // ---------------------------------------------------------------------
+    const handleOpenBulkModal = () => {
+        setIsBulkModalOpen(true);
+        setBulkText('');
+        setBulkCollectionId('');
+        setError('');
+    };
+
+    const handleCloseBulkModal = () => {
+        setIsBulkModalOpen(false);
+        setBulkText('');
+        setError('');
+    };
+
+    const handleBulkSubmit = async () => {
+        if (!bulkText.trim()) {
+            setError('Please enter vocabulary data');
+            return;
+        }
+
+        setLoading(true);
+        setError('');
+
+        try {
+            const lines = bulkText.split('\n');
+            const vocabsToCreate: Partial<Vocabulary>[] = [];
+            const selectedCollection = bulkCollectionId ? collections.find(c => c.id === Number(bulkCollectionId)) : null;
+
+            for (const line of lines) {
+                if (!line.trim()) continue;
+
+                // Try splitting by pipe first (Word | Meaning | Phonetic)
+                let parts = line.split('|');
+                if (parts.length < 2) {
+                    // Try splitting by dash (Word - Meaning)
+                    parts = line.split('-');
+                }
+
+                if (parts.length >= 2) {
+                    const vocab: Partial<Vocabulary> = {
+                        word: parts[0].trim(),
+                        meaning: parts[1].trim(),
+                        phonetic: parts[2] ? parts[2].trim() : '',
+                        difficulty: 1,
+                        collections: selectedCollection ? [selectedCollection] : []
+                    };
+                    vocabsToCreate.push(vocab);
+                }
+            }
+
+            if (vocabsToCreate.length === 0) {
+                setError('No valid vocabulary lines found. Format: Word - Meaning');
+                setLoading(false);
+                return;
+            }
+
+            await vocabularyApi.createBatch(vocabsToCreate);
+            await fetchVocabularies();
+            onVocabChange?.();
+            handleCloseBulkModal();
+            alert(`Successfully added ${vocabsToCreate.length} vocabularies!`);
+        } catch (err: any) {
+            console.error('Error adding bulk vocabularies:', err);
+            setError('Failed to add vocabularies. Please check format.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
     const handleDelete = async (id: number) => {
         if (!window.confirm('Bạn có chắc chắn muốn xóa từ vựng này?')) return;
         try {
@@ -295,9 +376,11 @@ export default function VocabManagement({ onVocabChange }: VocabManagementProps)
                         <span className="text-sm text-gray-600 dark:text-gray-400 font-medium">Tổng: {vocabularies.length}</span>
                     </div>
                 </div>
-                <button onClick={handleOpenCollectionModal} className="btn-primary flex items-center gap-2 whitespace-nowrap">
-                    <FiFolderPlus size={20} /> Thêm Thư Mục
-                </button>
+                <div className="flex gap-2">
+                    <button onClick={handleOpenCollectionModal} className="btn-primary flex items-center gap-2 whitespace-nowrap">
+                        <FiFolderPlus size={20} /> Thêm Thư Mục
+                    </button>
+                </div>
             </div>
 
             {/* Existing Collections */}
@@ -332,6 +415,19 @@ export default function VocabManagement({ onVocabChange }: VocabManagementProps)
                                     <p className="text-gray-600 dark:text-gray-300 mt-1 mb-3">{col.description}</p>
                                 )}
                                 <div className="flex gap-2">
+                                    <button
+                                        onClick={() => {
+                                            if (!col.id) {
+                                                alert('Collection ID is missing!');
+                                                return;
+                                            }
+                                            setLearningCollection(col);
+                                            setIsLearningMode(true);
+                                        }}
+                                        className="flex-1 bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-600 hover:to-indigo-700 text-white px-4 py-2 rounded-lg transition-all flex items-center justify-center gap-2 font-semibold"
+                                    >
+                                        <FaGraduationCap size={16} /> Học ngay
+                                    </button>
                                     <button
                                         onClick={() => handleOpenCollectionView(col)}
                                         className="flex-1 btn-secondary flex items-center justify-center gap-2"
@@ -372,9 +468,14 @@ export default function VocabManagement({ onVocabChange }: VocabManagementProps)
                         className="input-field pl-12"
                     />
                 </div>
-                <button onClick={() => handleOpenModal()} className="btn-primary flex items-center gap-2 whitespace-nowrap">
-                    <FiPlus size={20} /> Thêm Từ Mới
-                </button>
+                <div className="flex gap-2">
+                    <button onClick={() => handleOpenModal()} className="btn-primary flex items-center gap-2 whitespace-nowrap">
+                        <FiPlus size={20} /> Thêm Từ Mới
+                    </button>
+                    <button onClick={handleOpenBulkModal} className="btn-secondary flex items-center gap-2 whitespace-nowrap">
+                        <FiPlus size={20} /> Thêm Nhiều Từ
+                    </button>
+                </div>
             </div>
 
             {/* Error Message */}
@@ -385,7 +486,7 @@ export default function VocabManagement({ onVocabChange }: VocabManagementProps)
             )}
 
             {/* Vocabulary List */}
-            {loading && !isModalOpen ? (
+            {loading && !isModalOpen && !isBulkModalOpen ? (
                 <div className="text-center py-12">
                     <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500" />
                     <p className="mt-4 text-gray-600 dark:text-gray-400">Đang tải...</p>
@@ -576,6 +677,67 @@ export default function VocabManagement({ onVocabChange }: VocabManagementProps)
                 </div>
             )}
 
+            {/* Bulk Add Modal */}
+            {isBulkModalOpen && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+                    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+                        <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 p-6 flex items-center justify-between">
+                            <h2 className="text-2xl font-bold text-gray-800 dark:text-white">Thêm Nhiều Từ Vựng</h2>
+                            <button onClick={handleCloseBulkModal} className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
+                                <FiX size={24} />
+                            </button>
+                        </div>
+                        <div className="p-6 space-y-4">
+                            {error && (
+                                <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-xl">
+                                    {error}
+                                </div>
+                            )}
+
+                            <div className="form-group">
+                                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Chọn Bộ Từ Vựng (Tùy chọn)</label>
+                                <select
+                                    value={bulkCollectionId}
+                                    onChange={(e) => setBulkCollectionId(Number(e.target.value))}
+                                    className="input-field"
+                                >
+                                    <option value="">-- Không chọn bộ nào --</option>
+                                    {collections.map(col => (
+                                        <option key={col.id} value={col.id}>{col.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="form-group">
+                                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Nhập danh sách từ (Mỗi từ một dòng)</label>
+                                <p className="text-sm text-gray-500 mb-2">Format: <code>Word - Meaning</code> hoặc <code>Word | Meaning | Phonetic</code></p>
+                                <textarea
+                                    value={bulkText}
+                                    onChange={(e) => setBulkText(e.target.value)}
+                                    placeholder={`apple - quả táo\nbanana | quả chuối | bəˈnænə\ncat - con mèo`}
+                                    rows={15}
+                                    className="input-field font-mono text-sm"
+                                />
+                            </div>
+
+                            <div className="flex justify-end gap-3 pt-4">
+                                <button type="button" onClick={handleCloseBulkModal} className="btn-secondary">
+                                    Hủy
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleBulkSubmit}
+                                    className="btn-primary"
+                                    disabled={loading}
+                                >
+                                    {loading ? 'Đang xử lý...' : 'Thêm Tất Cả'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Collection Creation Modal */}
             {isCollectionModalOpen && (
                 <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
@@ -699,6 +861,21 @@ export default function VocabManagement({ onVocabChange }: VocabManagementProps)
                             )}
                         </div>
                     </div>
+                </div>
+            )}
+
+            {/* Learning Mode */}
+            {isLearningMode && learningCollection && learningCollection.id && (
+                <div className="fixed inset-0 bg-white dark:bg-gray-900 z-50 overflow-y-auto">
+                    <LearningMode
+                        collectionId={learningCollection.id}
+                        collectionName={learningCollection.name}
+                        onClose={() => {
+                            setIsLearningMode(false);
+                            setLearningCollection(null);
+                            fetchCollections(); // Refresh to update stats
+                        }}
+                    />
                 </div>
             )}
         </div>

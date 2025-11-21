@@ -3,7 +3,7 @@ import axios from 'axios';
 // Use environment variable for API URL
 // In development: uses localhost
 // In production (Vercel): uses Render backend
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://vocabbackend-f2gn.onrender.com/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api';
 
 const api = axios.create({
     baseURL: API_BASE_URL,
@@ -128,8 +128,9 @@ export const vocabularyApi = {
         api.get<{ data: Vocabulary[]; count: number; learned: number; unlearned: number }>(`/vocabulary/collection/${id}/progress`),
     getReviewWords: (limit: number = 20) => api.get<Vocabulary[]>(`/vocabulary/review?limit=${limit}`),
     getStats: () => api.get<{ total: number; learned: number }>('/vocabulary/stats'),
-    create: (vocab: Vocabulary) => api.post<Vocabulary>('/vocabulary', vocab),
-    update: (id: number, vocab: Vocabulary) => api.put<Vocabulary>(`/vocabulary/${id}`, vocab),
+    create: (vocab: Partial<Vocabulary>) => api.post<Vocabulary>('/vocabulary', vocab),
+    createBatch: (vocabList: Partial<Vocabulary>[]) => api.post<Vocabulary[]>('/vocabulary/batch', vocabList),
+    update: (id: number, vocab: Partial<Vocabulary>) => api.put<Vocabulary>(`/vocabulary/${id}`, vocab),
     markAsLearned: (id: number, learned: boolean) =>
         api.patch<Vocabulary>(`/vocabulary/${id}/learned?learned=${learned}`),
     // NEW: Toggle learned status in a specific collection
