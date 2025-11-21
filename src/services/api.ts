@@ -1,6 +1,9 @@
 import axios from 'axios';
 
-const API_BASE_URL = 'http://localhost:8080/api';
+// Use environment variable for API URL
+// In development: uses localhost
+// In production (Vercel): uses Render backend
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://vocabbackend-f2gn.onrender.com/api';
 
 const api = axios.create({
     baseURL: API_BASE_URL,
