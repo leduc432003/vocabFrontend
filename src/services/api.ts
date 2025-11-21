@@ -3,7 +3,7 @@ import axios from 'axios';
 // Use environment variable for API URL
 // In development: uses localhost
 // In production (Vercel): uses Render backend
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://vocabbackend-f2gn.onrender.com/api';
 
 const api = axios.create({
     baseURL: API_BASE_URL,
@@ -170,6 +170,14 @@ export const collectionApi = {
     copy: (id: number) => api.post<Collection>(`/collections/${id}/copy`),
     toggleVisibility: (id: number) => api.patch<Collection>(`/collections/${id}/visibility`),
     getVocabularies: (id: number) => api.get<Vocabulary[]>(`/collections/${id}/vocabularies`),
+};
+
+// Learning API
+export const learningApi = {
+    getStats: (collectionId: number) => api.get(`/learning/stats/${collectionId}`),
+    getNextQuestion: (collectionId: number) => api.get(`/learning/next/${collectionId}`),
+    submitAnswer: (data: { vocabularyId: number; collectionId: number; answer: string; testType: string }) =>
+        api.post('/learning/submit', data),
 };
 
 export default api;

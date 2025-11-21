@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import { learningApi } from '../services/api';
 import { FaVolumeUp } from 'react-icons/fa';
 import './LearningMode.css';
 
@@ -53,13 +53,7 @@ const LearningMode: React.FC<LearningModeProps> = ({ collectionId, collectionNam
 
     const loadStats = async () => {
         try {
-            const token = localStorage.getItem('token');
-            const response = await axios.get(
-                `http://localhost:8080/api/learning/stats/${collectionId}`,
-                {
-                    headers: { Authorization: `Bearer ${token}` }
-                }
-            );
+            const response = await learningApi.getStats(collectionId);
             setStats(response.data);
         } catch (error) {
             console.error('Error loading stats:', error);
@@ -86,13 +80,7 @@ const LearningMode: React.FC<LearningModeProps> = ({ collectionId, collectionNam
             setSelectedOption('');
             setResult(null);
 
-            const token = localStorage.getItem('token');
-            const response = await axios.get(
-                `http://localhost:8080/api/learning/next/${collectionId}`,
-                {
-                    headers: { Authorization: `Bearer ${token}` }
-                }
-            );
+            const response = await learningApi.getNextQuestion(collectionId);
 
             if (response.status === 204) {
                 // No more questions
@@ -121,22 +109,14 @@ const LearningMode: React.FC<LearningModeProps> = ({ collectionId, collectionNam
 
         try {
             setLoading(true);
-            const token = localStorage.getItem('token');
-
             const testType = question.type === 'multiple_choice' ? 'first' : 'second';
 
-            const response = await axios.post(
-                'http://localhost:8080/api/learning/submit',
-                {
-                    vocabularyId: question.vocabularyId,
-                    collectionId: collectionId,
-                    answer: answer,
-                    testType: testType
-                },
-                {
-                    headers: { Authorization: `Bearer ${token}` }
-                }
-            );
+            const response = await learningApi.submitAnswer({
+                vocabularyId: question.vocabularyId,
+                collectionId: collectionId,
+                answer: answer,
+                testType: testType
+            });
 
             const resultData = response.data;
             setResult(resultData);
